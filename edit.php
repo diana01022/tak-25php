@@ -1,19 +1,43 @@
+
 <?php
 
-require 'database.php';
+require './database.php';
 
-$id = $_GET['id'];
+$id = $_GET['id'] ?? null;
 
-$stmt = $pdo->prepare('SELECT * FROM books WHERE id = :id;');
+if (!$id) {
+    die('Book ID is missing.');
+}
+
+$stmt = $pdo->prepare('SELECT * FROM books WHERE id = :id');
 $stmt->execute(['id' => $id]);
 $book = $stmt->fetch();
 
-$authorsStmt = $pdo->prepare('SELECT ba.id, a.first_name, a.last_name
-    FROM book_authors ba LEFT JOIN authors a ON ba.author_id = a.id
-    WHERE ba.book_id = :book_id;');
+if (!$book) {
+    die('Book not found.');
+}
+
+$authorsStmt = $pdo->prepare('
+    SELECT ba.id, a.first_name, a.last_name
+    FROM book_authors ba
+    INNER JOIN authors a ON ba.author_id = a.id
+    WHERE ba.book_id = :book_id
+');
+
 $authorsStmt->execute(['book_id' => $id]);
 
-$allAuthorsStmt = $pdo->prepare('SELECT * FROM authors a WHERE a.id NOT IN (SELECT ba.author_id FROM book_authors ba WHERE ba.book_id = :book_id);');
+$allAuthorsStmt = $pdo->prepare('
+    SELECT a.id, a.first_name, a.last_name
+    FROM authors a
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM book_authors ba
+        WHERE ba.book_id = :book_id
+        AND ba.author_id = a.id
+    )
+    ORDER BY a.last_name, a.first_name
+');
+
 $allAuthorsStmt->execute(['book_id' => $id]);
 
 ?>
@@ -22,58 +46,79 @@ $allAuthorsStmt->execute(['book_id' => $id]);
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $book['title']; ?></title>
+    <title><?= htmlspecialchars($book['title'], ENT_QUOTES, 'UTF-8'); ?></title>
 </head>
 <body>
 
-<form action="update_book.php" method="post">
+    <h1>Edit book</h1>
 
-    <input type="hidden" name="id" value="<?= $id; ?>">
+    <form action="update_book.php" method="POST">
 
-    <input type="text" name="title" value="<?= $book['title']; ?>">
+        <input type="hidden" name="id" value="<?= htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8'); ?>">
 
-    <br>
+        <label>Book title:</label>
+        <input
+            type="text"
+            name="title"
+            value="<?= htmlspecialchars($book['title'], ENT_QUOTES, 'UTF-8'); ?>"
+            required
+        >
 
-    <button type="submit">Salvesta</button>
+        <br><br>
 
-</form>
-
-<ul>
-
-<?php while ( $author = $authorsStmt->fetch() ) { ?>
-
-    <form action="remove_author.php" method="post">
-
-        <li>
-            <input type="hidden" name="book-id" value="<?= $id; ?>">
-            <input type="hidden" name="book-author-id" value="<?= $author['id']; ?>">
-            <?= $author['first_name']; ?> <?= $author['last_name']; ?>
-            <button type="submit">X</button>
-        </li>
+        <button type="submit">Salvesta</button>
 
     </form>
 
-<?php } ?>
+    <h3>Current authors:</h3>
 
-<h4>Lisa autor:</h4>
-<form action="add_author.php" method="post">
-    <input type="hidden" name="book-id" value="<?= $id; ?>">
-    <select name="author-id">
-        <option selected="true" disabled="disabled"></option>
+    <ul>
 
-<?php while ( $author = $allAuthorsStmt->fetch() ) { ?>
+    <?php while ($author = $authorsStmt->fetch()) { ?>
 
-        <option value="<?= $author['id']; ?>"><?= $author['first_name']; ?> <?= $author['last_name']; ?></option>
+        <li>
+            <?= htmlspecialchars($author['first_name'], ENT_QUOTES, 'UTF-8'); ?>
+            <?= htmlspecialchars($author['last_name'], ENT_QUOTES, 'UTF-8'); ?>
 
-<?php } ?>
+            <form action="remove_author.php" method="POST" style="display:inline;">
+                <input type="hidden" name="book-id" value="<?= htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="book-author-id" value="<?= htmlspecialchars((string) $author['id'], ENT_QUOTES, 'UTF-8'); ?>">
+                <button type="submit">X</button>
+            </form>
+        </li>
 
-    </select>
+    <?php } ?>
 
-    <button type="submit">Salvesta</button>
-</form>
+    </ul>
 
-</ul>
+    <h3>Lisa autor:</h3>
+
+    <form action="add_author.php" method="POST">
+
+        <input type="hidden" name="book-id" value="<?= htmlspecialchars((string) $id, ENT_QUOTES, 'UTF-8'); ?>">
+
+        <select name="author-id" required>
+            <option value="" selected disabled>Vali autor</option>
+
+            <?php while ($author = $allAuthorsStmt->fetch()) { ?>
+
+                <option value="<?= htmlspecialchars((string) $author['id'], ENT_QUOTES, 'UTF-8'); ?>">
+                    <?= htmlspecialchars($author['first_name'] . ' ' . $author['last_name'], ENT_QUOTES, 'UTF-8'); ?>
+                </option>
+
+            <?php } ?>
+
+        </select>
+
+        <button type="submit">Salvesta</button>
+
+    </form>
+
+    <br>
+
+    <a href="book.php?id=<?= urlencode((string) $id); ?>">Tagasi raamatu juurde</a>
+    <br>
+    <a href="index.php">Nimekiri</a>
 
 </body>
 </html>
