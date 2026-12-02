@@ -3,7 +3,15 @@
 
 require 'database.php';
 
-$stmt = $pdo->query('SELECT id, title FROM books');
+$search = $_GET['search'] ?? '';
+
+$sql = 'SELECT id, title FROM books WHERE title LIKE :search';
+
+$stmt = $pdo->prepare($sql);
+
+$stmt->execute([
+    'search' => '%' . $search . '%'
+]);
 
 ?>
 
@@ -18,13 +26,18 @@ $stmt = $pdo->query('SELECT id, title FROM books');
 
     <a href="add_author.php">Lisa autor</a>
 
+    <form method="GET" action="index.php">
+        <input type="text" name="search" placeholder="Otsi raamatut..." value="<?= htmlspecialchars($search) ?>">
+        <button type="submit">Otsi</button>
+    </form>
+
     <ul>
 
 <?php while ( $book = $stmt->fetch() ) { ?>
 
         <li>
             <a href="book.php?id=<?= $book['id']; ?>">
-                <?= $book['title']; ?>
+                <?= htmlspecialchars($book['title']); ?>
             </a>
         </li>
 
