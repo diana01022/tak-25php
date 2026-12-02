@@ -39,6 +39,7 @@ $allAuthorsStmt = $pdo->prepare('
 ');
 
 $allAuthorsStmt->execute(['book_id' => $id]);
+$availableAuthors = $allAuthorsStmt->fetchAll();
 
 ?>
 
@@ -100,7 +101,7 @@ $allAuthorsStmt->execute(['book_id' => $id]);
         <select name="author-id" required>
             <option value="" selected disabled>Vali autor</option>
 
-            <?php while ($author = $allAuthorsStmt->fetch()) { ?>
+            <?php foreach ($availableAuthors as $author) { ?>
 
                 <option value="<?= htmlspecialchars((string) $author['id'], ENT_QUOTES, 'UTF-8'); ?>">
                     <?= htmlspecialchars($author['first_name'] . ' ' . $author['last_name'], ENT_QUOTES, 'UTF-8'); ?>
